@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quản Trị - Rèm Cửa Việt Mỹ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen p-4 sm:p-8">
+  <div class="max-w-5xl mx-auto">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-bold text-[#1E293B]">Quản Lý Mẫu Rèm — Việt Mỹ</h1>
+        <p class="text-sm text-slate-500">Tải ảnh trực tiếp lên Supabase Storage và cập nhật ngay ra trang chủ.</p>
+      </div>
+      <a href="index.html" class="px-4 py-2 rounded-lg bg-white border border-slate-300 text-sm font-medium hover:bg-slate-50 transition">
+        ← Xem trang chủ
+      </a>
+    </div>
+
+    <!-- Form thêm mẫu mới -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-8">
+      <h2 class="text-lg font-bold text-[#1E293B] mb-4">Đăng Mẫu Rèm Mới</h2>
+      <form id="add-form" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Tên mẫu rèm *</label>
+          <input id="p-name" type="text" required placeholder="VD: Rèm vải gấm phòng khách" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Danh mục *</label>
+          <select id="p-cat" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+            <option value="Rèm hội trường">Rèm hội trường</option>
+            <option value="Rèm vải">Rèm vải</option>
+            <option value="Rèm cầu vồng">Rèm cầu vồng</option>
+            <option value="Rèm cuốn">Rèm cuốn</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Giá tham khảo</label>
+          <input id="p-price" type="text" placeholder="VD: 550.000đ/m² hoặc Liên hệ báo giá" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Chọn ảnh từ máy tính *</label>
+          <input id="p-file" type="file" accept="image/*" required class="w-full text-sm text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-[#1E293B] file:text-white file:text-xs file:font-semibold" />
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Mô tả ngắn</label>
+          <textarea id="p-desc" rows="2" placeholder="Chất liệu, khả năng cản sáng, ứng dụng..." class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"></textarea>
+        </div>
+        <div class="md:col-span-2 flex items-center gap-4">
+          <button type="submit" id="submit-btn" class="px-6 py-2.5 rounded-lg bg-[#1E293B] text-white text-sm font-semibold hover:bg-[#334155] transition">
+            + Đăng mẫu lên website
+          </button>
+          <span id="form-msg" class="text-sm"></span>
+        </div>
+      </form>
+    </div>
+
+    <!-- Danh sách mẫu hiện có -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-8">
+      <h2 class="text-lg font-bold text-[#1E293B] mb-4">Các Mẫu Đang Hiển Thị</h2>
+      <div id="admin-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">Đang tải...</div>
+    </div>
+
+    <!-- Yêu cầu báo giá từ khách -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+      <h2 class="text-lg font-bold text-[#1E293B] mb-4">Khách Hàng Gửi Yêu Cầu Báo Giá</h2>
+      <div id="inquiries-list" class="overflow-x-auto text-sm">Đang tải...</div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://ngbamnsfntnmjjltqhef.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_GpV21ICySa5-RVtLlAENSw_6UpSlsfj';
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    async function loadAdminData() {
+      const { data: products } = await db.from('products').select('*').order('created_at', { ascending: false });
+      const list = document.getElementById('admin-list');
+      if (!products || !products.length) {
+        list.innerHTML = '<p class="text-slate-500">Chưa có sản phẩm nào.</p>';
+      } else {
+        list.innerHTML = products.map(p => `
+          <div class="border border-slate-200 rounded-xl overflow-hidden flex flex-col">
+            <img src="${p.image_url}" class="w-full h-36 object-cover bg-slate-100" />
+            <div class="p-3 flex-1 flex flex-col">
+              <div class="text-xs text-amber-700 font-semibold">${p.category}</div>
+              <div class="font-bold text-slate-800">${p.name}</div>
+              <div class="text-xs text-slate-500 mb-3">${p.price || 'Liên hệ báo giá'}</div>
+              <button onclick="deleteProduct(${p.id})" class="mt-auto w-full py-1.5 rounded-lg border border-red-200 text-red-600 text-xs font-semibold hover:bg-red-50 transition">
+                Xóa mẫu này
+              </button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      const { data: inquiries } = await db.from('inquiries').select('*').order('created_at', { ascending: false });
+      const inqEl = document.getElementById('inquiries-list');
+      if (!inquiries || !inquiries.length) {
+        inqEl.innerHTML = '<p class="text-slate-500">Chưa có yêu cầu báo giá nào.</p>';
+      } else {
+        inqEl.innerHTML = `
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500 text-xs uppercase">
+                <th class="py-2 pr-4">Khách hàng</th>
+                <th class="py-2 pr-4">SĐT / Zalo</th>
+                <th class="py-2 pr-4">Mẫu quan tâm</th>
+                <th class="py-2">Ghi chú</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${inquiries.map(i => `
+                <tr class="border-b border-slate-100">
+                  <td class="py-2.5 pr-4 font-medium">${i.customer_name}</td>
+                  <td class="py-2.5 pr-4"><a href="tel:${i.phone}" class="text-blue-600 hover:underline">${i.phone}</a></td>
+                  <td class="py-2.5 pr-4">${i.product_name || '-'}</td>
+                  <td class="py-2.5 text-slate-600">${i.message || '-'}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+    }
+
+    async function deleteProduct(id) {
+      if (!confirm('Bạn có chắc muốn xóa mẫu rèm này khỏi website?')) return;
+      await db.from('products').delete().eq('id', id);
+      loadAdminData();
+    }
+
+    document.getElementById('add-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('submit-btn');
+      const msg = document.getElementById('form-msg');
+      const file = document.getElementById('p-file').files[0];
+      if (!file) return;
+
+      btn.disabled = true;
+      msg.className = 'text-sm text-slate-600';
+      msg.textContent = 'Đang tải ảnh lên...';
+
+      const fileExt = file.name.split('.').pop();
+      const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${fileExt}`;
+
+      const { error: uploadError } = await db.storage.from('curtains').upload(fileName, file);
+      if (uploadError) {
+        msg.className = 'text-sm text-red-600';
+        msg.textContent = 'Lỗi tải ảnh: ' + uploadError.message;
+        btn.disabled = false;
+        return;
+      }
+
+      const { data: urlData } = db.storage.from('curtains').getPublicUrl(fileName);
+
+      const { error: insertError } = await db.from('products').insert([{
+        name: document.getElementById('p-name').value.trim(),
+        category: document.getElementById('p-cat').value,
+        price: document.getElementById('p-price').value.trim() || 'Liên hệ báo giá',
+        description: document.getElementById('p-desc').value.trim(),
+        image_url: urlData.publicUrl
+      }]);
+
+      btn.disabled = false;
+      if (insertError) {
+        msg.className = 'text-sm text-red-600';
+        msg.textContent = 'Lỗi lưu sản phẩm: ' + insertError.message;
+      } else {
+        msg.className = 'text-sm text-emerald-600 font-semibold';
+        msg.textContent = 'Đăng mẫu thành công!';
+        document.getElementById('add-form').reset();
+        loadAdminData();
+      }
+    });
+
+    loadAdminData();
+  </script>
+</body>
+</html>
