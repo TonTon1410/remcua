@@ -81,9 +81,12 @@
       >
         <a href="#" class="flex items-center gap-2">
           <span
-            class="w-9 h-9 rounded-full bg-[#1E293B] text-[#D4AF37] flex items-center justify-center font-serif-title font-bold text-lg"
-            >VM</span
-          >
+            id="brand-logo"
+            class="w-9 h-9 rounded-full bg-[#1E293B] text-[#D4AF37] flex items-center justify-center font-serif-title font-bold text-lg overflow-hidden"
+            >
+            <span id="brand-logo-fallback">VM</span>
+            <img id="brand-logo-image" class="w-full h-full object-contain hidden" alt="Logo Rèm Cửa Việt Mỹ" />
+          </span>
           <div>
             <span
               class="brand-name font-serif-title text-xl font-bold text-[#1E293B] tracking-wide block leading-none"
@@ -182,41 +185,6 @@
         id="category-filters"
         class="flex flex-wrap justify-center gap-2 mb-10"
       >
-        <button
-          onclick="filterProducts('Tất cả')"
-          class="filter-btn px-4 py-2 rounded-full text-sm font-medium bg-[#1E293B] text-white transition"
-          data-cat="Tất cả"
-        >
-          Tất cả
-        </button>
-        <button
-          onclick="filterProducts('Rèm hội trường')"
-          class="filter-btn px-4 py-2 rounded-full text-sm font-medium bg-white border border-slate-300 text-slate-700 hover:border-[#B8902E] transition"
-          data-cat="Rèm hội trường"
-        >
-          Rèm hội trường
-        </button>
-        <button
-          onclick="filterProducts('Rèm vải')"
-          class="filter-btn px-4 py-2 rounded-full text-sm font-medium bg-white border border-slate-300 text-slate-700 hover:border-[#B8902E] transition"
-          data-cat="Rèm vải"
-        >
-          Rèm vải
-        </button>
-        <button
-          onclick="filterProducts('Rèm cầu vồng')"
-          class="filter-btn px-4 py-2 rounded-full text-sm font-medium bg-white border border-slate-300 text-slate-700 hover:border-[#B8902E] transition"
-          data-cat="Rèm cầu vồng"
-        >
-          Rèm cầu vồng
-        </button>
-        <button
-          onclick="filterProducts('Rèm cuốn')"
-          class="filter-btn px-4 py-2 rounded-full text-sm font-medium bg-white border border-slate-300 text-slate-700 hover:border-[#B8902E] transition"
-          data-cat="Rèm cuốn"
-        >
-          Rèm cuốn
-        </button>
       </div>
 
       <!-- Grid -->
@@ -419,6 +387,34 @@
       const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
       let allProducts = [];
+      const DEFAULT_CATEGORIES = ["Rèm hội trường", "Rèm vải", "Rèm cầu vồng", "Rèm cuốn"];
+
+      function applyLocalSettings() {
+        const logoUrl = localStorage.getItem("remcua_logo");
+        if (logoUrl) {
+          document.getElementById("brand-logo-image").src = logoUrl;
+          document.getElementById("brand-logo-image").classList.remove("hidden");
+          document.getElementById("brand-logo-fallback").classList.add("hidden");
+        }
+        renderCategoryFilters();
+      }
+
+      function renderCategoryFilters() {
+        const saved = JSON.parse(localStorage.getItem("remcua_categories") || "null");
+        const categories = saved && saved.length ? saved : DEFAULT_CATEGORIES;
+        const filterContainer = document.getElementById("category-filters");
+        filterContainer.innerHTML = ["Tất cả", ...categories]
+          .map((category, index) => `
+            <button
+              onclick="filterProducts(${JSON.stringify(category)})"
+              class="filter-btn px-4 py-2 rounded-full text-sm font-medium ${index === 0 ? "bg-[#1E293B] text-white" : "bg-white border border-slate-300 text-slate-700 hover:border-[#B8902E]"} transition"
+              data-cat="${category.replace(/"/g, "&quot;")}"
+            >
+              ${category}
+            </button>
+          `)
+          .join("");
+      }
 
       async function loadProducts() {
         const grid = document.getElementById("product-grid");
@@ -433,8 +429,26 @@
           return;
         }
 
-        allProducts = data || [];
+        const hidden = JSON.parse(localStorage.getItem("remcua_hidden") || "[]");
+        allProducts = (data || []).filter((item) => !hidden.includes(String(item.id)));
+        applyLocalSettings();
+        applyDisplayMode();
         renderProducts(allProducts);
+      }
+
+      function applyDisplayMode() {
+        const mode = localStorage.getItem("remcua_display_mode") || "newest";
+        if (mode === "featured") {
+          const featured = JSON.parse(localStorage.getItem("remcua_featured") || "[]");
+          allProducts.sort((a, b) =>
+            Number(featured.includes(String(b.id))) - Number(featured.includes(String(a.id)))
+          );
+        } else if (mode === "random") {
+          for (let i = allProducts.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [allProducts[i], allProducts[j]] = [allProducts[j], allProducts[i]];
+          }
+        }
       }
 
       function renderProducts(items) {
