@@ -1,0 +1,53 @@
+body {
+        font-family: "Inter", sans-serif;
+      }
+      h1,
+      h2,
+      h3,
+      .font-serif-title {
+        font-family: "Playfair Display", serif;
+      }
+      @media (max-width: 639px) {
+        #category-filters {
+          justify-content: flex-start;
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          padding: 0 0.25rem 0.5rem;
+          margin-right: -1rem;
+          margin-left: -1rem;
+          padding-left: 1rem;
+          padding-right: 1rem;
+          scrollbar-width: none;
+        }
+        #category-filters::-webkit-scrollbar {
+          display: none;
+        }
+        .filter-btn {
+          white-space: nowrap;
+          flex: none;
+        }
+      }
+      @media (max-width: 390px) {
+        .brand-name {
+          font-size: 1.05rem;
+        }
+        .brand-tagline {
+          display: none;
+        }
+      }
+      @media (min-width: 768px) and (max-width: 1023px) {
+        #product-grid {
+          gap: 1.25rem;
+        }
+      }
+      @supports (-webkit-touch-callout: none) {
+        input,
+        textarea,
+        button {
+          font-size: 16px;
+        }
+        #quote-modal textarea,
+        #quote-modal input {
+          font-size: 16px;
+        }
+      }

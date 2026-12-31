@@ -1,0 +1,266 @@
+
+      let allProducts = [];
+      const galleryIndexes = {};
+      let siteSettings = window.SiteSettings.normalize();
+      let activeCategory = "Tất cả";
+      let homeRealtimeChannel = null;
+      let homeRefreshTimer = null;
+      let productLoadRequest = 0;
+
+      function escapeHtml(value) {
+        return String(value || "").replace(/[&<>"']/g, (character) => ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#039;",
+        })[character]);
+      }
+
+      function getProductImages(imageValue) {
+        try {
+          const parsed = JSON.parse(imageValue);
+          if (Array.isArray(parsed)) {
+            const images = parsed
+              .map((image) => typeof image === "string" ? { url: image, ratio: "4/3" } : image)
+              .filter((image) => image && typeof image.url === "string")
+              .map((image) => ({
+                url: image.url,
+                ratio: /^\d+\/\d+$/.test(image.ratio || "") ? image.ratio : "4/3",
+              }));
+            if (images.length) return images;
+          }
+        } catch {}
+        return imageValue ? [{ url: imageValue, ratio: "4/3" }] : [];
+      }
+
+      function applySiteSettings(settings) {
+        siteSettings = window.SiteSettings.normalize(settings);
+        const logoImage = document.getElementById("brand-logo-image");
+        const logoFallback = document.getElementById("brand-logo-fallback");
+        if (siteSettings.logo_url) {
+          logoImage.src = siteSettings.logo_url;
+          logoImage.classList.remove("hidden");
+          logoFallback.classList.add("hidden");
+        } else {
+          logoImage.removeAttribute("src");
+          logoImage.classList.add("hidden");
+          logoFallback.classList.remove("hidden");
+        }
+        renderCategoryFilters();
+        renderCurrentProducts();
+      }
+
+      function renderCategoryFilters() {
+        const categories = siteSettings.categories;
+        if (activeCategory !== "Tất cả" && !categories.includes(activeCategory)) {
+          activeCategory = "Tất cả";
+        }
+        const filterContainer = document.getElementById("category-filters");
+        const buttons = ["Tất cả", ...categories].map((category) => {
+            const selected = category === activeCategory;
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = `filter-btn px-4 py-2 rounded-full text-sm font-medium ${selected ? "bg-[#1E293B] text-white" : "bg-white border border-slate-300 text-slate-700 hover:border-[#B8902E]"} transition`;
+            button.dataset.cat = category;
+            button.textContent = category;
+            button.addEventListener("click", () => filterProducts(category));
+            return button;
+          });
+        filterContainer.replaceChildren(...buttons);
+      }
+
+      async function loadProducts() {
+        const requestId = ++productLoadRequest;
+        const grid = document.getElementById("product-grid");
+        const [productsResult, settingsResult] = await Promise.all([
+          db.from("products").select("*").order("created_at", { ascending: false }),
+          db.from("site_settings").select("settings").eq("id", "main").maybeSingle(),
+        ]);
+        if (requestId !== productLoadRequest) return;
+
+        if (settingsResult.error) {
+          console.error("Could not load shared site settings:", settingsResult.error);
+          applySiteSettings(window.SiteSettings.readLegacySettings());
+        } else {
+          applySiteSettings(settingsResult.data?.settings);
+        }
+
+        if (productsResult.error) {
+          grid.innerHTML = `<div class="col-span-full text-center py-10 text-red-500">Không thể tải dữ liệu. Vui lòng kiểm tra bảng <b>products</b> trên Supabase.</div>`;
+          console.error(productsResult.error);
+          return;
+        }
+
+        allProducts = productsResult.data || [];
+        renderCurrentProducts();
+      }
+
+      function getDisplayedProducts() {
+        const products = allProducts.filter((product) => !siteSettings.hidden.includes(String(product.id)));
+        if (siteSettings.display_mode === "featured") {
+          products.sort((a, b) =>
+            Number(siteSettings.featured.includes(String(b.id))) - Number(siteSettings.featured.includes(String(a.id)))
+          );
+        } else if (siteSettings.display_mode === "random") {
+          for (let i = products.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [products[i], products[j]] = [products[j], products[i]];
+          }
+        }
+        return products;
+      }
+
+      function renderCurrentProducts() {
+        const products = getDisplayedProducts();
+        renderProducts(activeCategory === "Tất cả"
+          ? products
+          : products.filter((product) => product.category === activeCategory));
+      }
+
+      function renderProducts(items) {
+        const grid = document.getElementById("product-grid");
+        if (!items.length) {
+          grid.innerHTML = `<div class="col-span-full text-center py-12 text-slate-500">Chưa có mẫu rèm nào trong danh mục này.</div>`;
+          return;
+        }
+
+        grid.innerHTML = items
+          .map((item) => {
+            const images = getProductImages(item.image_url);
+            const productId = String(item.id);
+            const imageIndex = Math.min(galleryIndexes[productId] || 0, Math.max(images.length - 1, 0));
+            return `
+        <div class="bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm hover:shadow-lg transition flex flex-col">
+          <div data-gallery-id="${escapeHtml(productId)}" class="bg-slate-100 overflow-hidden relative" style="aspect-ratio:${images[imageIndex]?.ratio || "4/3"}">
+            ${renderProductGallery(item, imageIndex)}
+            <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 text-[#1E293B] text-xs font-semibold shadow-sm">
+              ${escapeHtml(item.category)}
+            </span>
+          </div>
+          <div class="p-5 flex flex-col flex-1">
+            <h3 class="text-lg font-bold text-[#1E293B] mb-1">${escapeHtml(item.name)}</h3>
+            <p class="text-sm text-slate-600 mb-4 flex-1">${escapeHtml(item.description || "Liên hệ Rèm Cửa Việt Mỹ để xem mẫu vải thực tế và nhận tư vấn chi tiết.")}</p>
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-3 border-t border-slate-100">
+              <span class="text-[#B8902E] font-semibold text-sm">${escapeHtml(item.price || "Liên hệ báo giá")}</span>
+              <button onclick="openQuoteModal(${escapeHtml(JSON.stringify(item.name))})" class="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-lg bg-[#1E293B] text-white text-sm sm:text-xs font-semibold hover:bg-[#334155] transition">
+                Nhận báo giá
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+          })
+          .join("");
+      }
+
+      function renderProductGallery(item, imageIndex) {
+        const images = getProductImages(item.image_url);
+        const image = images[imageIndex];
+        if (!image) return '<div class="w-full h-full flex items-center justify-center text-slate-400">Chưa có hình ảnh</div>';
+        const controls = images.length > 1
+          ? `<button type="button" onclick="changeProductImage('${escapeHtml(String(item.id))}', -1)" aria-label="Ảnh trước" class="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 w-9 h-9 text-slate-800 shadow">‹</button>
+             <span class="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-2.5 py-1 text-xs text-white">${imageIndex + 1} / ${images.length}</span>
+             <button type="button" onclick="changeProductImage('${escapeHtml(String(item.id))}', 1)" aria-label="Ảnh tiếp theo" class="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 w-9 h-9 text-slate-800 shadow">›</button>`
+          : "";
+        return `<img src="${escapeHtml(image.url)}" alt="${escapeHtml(item.name)}" class="w-full h-full object-cover hover:scale-105 transition duration-500" loading="lazy" />${controls}`;
+      }
+
+      function changeProductImage(productId, direction) {
+        const item = allProducts.find((product) => String(product.id) === String(productId));
+        if (!item) return;
+        const images = getProductImages(item.image_url);
+        if (images.length < 2) return;
+        const key = String(item.id);
+        galleryIndexes[key] = ((galleryIndexes[key] || 0) + direction + images.length) % images.length;
+        const gallery = Array.from(document.querySelectorAll("[data-gallery-id]"))
+          .find((element) => element.dataset.galleryId === key);
+        if (!gallery) return;
+        gallery.style.aspectRatio = images[galleryIndexes[key]].ratio;
+        gallery.innerHTML = renderProductGallery(item, galleryIndexes[key]) +
+          `<span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 text-[#1E293B] text-xs font-semibold shadow-sm">${escapeHtml(item.category)}</span>`;
+      }
+
+      function filterProducts(cat) {
+        activeCategory = cat;
+        document.querySelectorAll(".filter-btn").forEach((btn) => {
+          if (btn.dataset.cat === cat) {
+            btn.className =
+              "filter-btn px-4 py-2 rounded-full text-sm font-medium bg-[#1E293B] text-white transition";
+          } else {
+            btn.className =
+              "filter-btn px-4 py-2 rounded-full text-sm font-medium bg-white border border-slate-300 text-slate-700 hover:border-[#B8902E] transition";
+          }
+        });
+        renderCurrentProducts();
+      }
+
+      function openQuoteModal(productName) {
+        document.getElementById("q-product").value = productName;
+        document.getElementById("quote-status").classList.add("hidden");
+        const modal = document.getElementById("quote-modal");
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      }
+
+      function closeQuoteModal() {
+        const modal = document.getElementById("quote-modal");
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      }
+
+      document
+        .getElementById("quote-form")
+        .addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const statusEl = document.getElementById("quote-status");
+          statusEl.className = "text-center text-sm mt-3 text-slate-600";
+          statusEl.textContent = "Đang gửi yêu cầu...";
+          statusEl.classList.remove("hidden");
+
+          const { error } = await window.db.from("inquiries").insert([
+            {
+              product_name: document.getElementById("q-product").value,
+              customer_name: document.getElementById("q-name").value.trim(),
+              phone: document.getElementById("q-phone").value.trim(),
+              message: document.getElementById("q-message").value.trim(),
+            },
+          ]);
+
+          if (error) {
+            statusEl.className = "text-center text-sm mt-3 text-red-600";
+            statusEl.textContent =
+              "Gửi chưa thành công, bạn vui lòng gọi Zalo 0399 744 700 giúp shop nhé.";
+          } else {
+            statusEl.className =
+              "text-center text-sm mt-3 text-emerald-600 font-medium";
+            statusEl.textContent =
+              "Đã gửi yêu cầu thành công! Rèm Cửa Việt Mỹ sẽ liên hệ sớm nhất.";
+            document.getElementById("quote-form").reset();
+          }
+        });
+
+      function scheduleHomeProductRefresh() {
+        if (homeRefreshTimer) clearTimeout(homeRefreshTimer);
+        homeRefreshTimer = setTimeout(() => {
+          homeRefreshTimer = null;
+          loadProducts();
+        }, 100);
+      }
+
+      function startHomeRealtime() {
+        homeRealtimeChannel = db
+          .channel("public-site-live-updates")
+          .on("postgres_changes", { event: "*", schema: "public", table: "products" }, scheduleHomeProductRefresh)
+          .on("postgres_changes", { event: "UPDATE", schema: "public", table: "site_settings" }, (payload) => {
+            if (payload.new && payload.new.settings) applySiteSettings(payload.new.settings);
+          })
+          .subscribe((status) => {
+            if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+              console.error(`Public realtime subscription ${status.toLowerCase()}.`);
+            }
+          });
+      }
+
+      startHomeRealtime();
+      loadProducts();
