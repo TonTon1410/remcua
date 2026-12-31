@@ -58,6 +58,9 @@
       hero_secondary_text: typeof value.hero_secondary_text === "string" ? value.hero_secondary_text : defaultHeroSettings.hero_secondary_text,
       hero_secondary_link: normalizeLink(value.hero_secondary_link, defaultHeroSettings.hero_secondary_link),
       categories: categories.length ? categories : [...defaultCategories],
+      hidden_categories: Array.isArray(value.hidden_categories)
+        ? value.hidden_categories.map(String).filter((category) => categories.includes(category))
+        : [],
       display_mode: displayMode,
       featured: Array.isArray(value.featured) ? value.featured.map(String) : [],
       hidden: Array.isArray(value.hidden) ? value.hidden.map(String) : [],

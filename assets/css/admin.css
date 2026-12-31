@@ -27,7 +27,7 @@
       cursor: pointer;
     }
     .category-select-trigger:focus-visible {
-      outline: 2px solid #2563eb;
+      outline: 2px solid #c4510c;
       outline-offset: 2px;
     }
     .category-select-trigger > span:first-child {
@@ -86,118 +86,9 @@
     .category-select-option:focus-visible,
     .category-select-option[aria-selected="true"] {
       outline: none;
-      background: #eff6ff;
-      color: #1d4ed8;
+      background: #fff7ed;
+      color: #a64000;
     }
-    .inquiry-status-control {
-      position: relative;
-      z-index: 1;
-      min-width: 0;
-    }
-    .inquiry-status-control.is-open {
-      z-index: 30;
-    }
-    .inquiry-status-trigger {
-      box-sizing: border-box;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      width: 100%;
-      min-width: 0;
-      min-height: 48px;
-      border: 1px solid;
-      border-radius: 0.75rem;
-      padding: 0.75rem 0.875rem;
-      font-weight: 600;
-      text-align: left;
-      cursor: pointer;
-      transition: background-color 150ms, border-color 150ms, box-shadow 150ms;
-    }
-    .inquiry-status-trigger[data-status=""] {
-      background-color: #f8fafc;
-      border-color: #cbd5e1;
-      color: #475569;
-    }
-    .inquiry-status-trigger[data-status="contacted"] {
-      background-color: #eff6ff;
-      border-color: #93c5fd;
-      color: #1d4ed8;
-    }
-    .inquiry-status-trigger[data-status="quoted"] {
-      background-color: #ecfdf5;
-      border-color: #86efac;
-      color: #047857;
-    }
-    .inquiry-status-trigger:focus-visible {
-      outline: 2px solid #2563eb;
-      outline-offset: 2px;
-    }
-    .inquiry-status-chevron {
-      flex: 0 0 auto;
-      transition: transform 150ms;
-    }
-    .inquiry-status-trigger[aria-expanded="true"] .inquiry-status-chevron {
-      transform: rotate(180deg);
-    }
-    .inquiry-status-menu {
-      box-sizing: border-box;
-      position: absolute;
-      top: calc(100% + 0.375rem);
-      right: 0;
-      left: 0;
-      z-index: 40;
-      width: 100%;
-      min-width: 0;
-      max-width: 100%;
-      max-height: min(12rem, calc(100vh - 1rem));
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      padding: 0.25rem;
-      border: 1px solid #e2e8f0;
-      border-radius: 0.75rem;
-      background: #fff;
-      box-shadow: 0 12px 24px rgb(15 23 42 / 16%);
-    }
-    .inquiry-status-menu.opens-above {
-      top: auto;
-      bottom: calc(100% + 0.375rem);
-    }
-    .inquiry-status-choice {
-      box-sizing: border-box;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      width: 100%;
-      min-height: 44px;
-      border: 1px solid transparent;
-      border-radius: 0.5rem;
-      padding: 0.625rem 0.75rem;
-      font-weight: 600;
-      text-align: left;
-      cursor: pointer;
-    }
-    .inquiry-status-choice[data-status=""] { color: #475569; }
-    .inquiry-status-choice[data-status="contacted"] { color: #1d4ed8; }
-    .inquiry-status-choice[data-status="quoted"] { color: #047857; }
-    .inquiry-status-choice:hover,
-    .inquiry-status-choice:focus-visible {
-      outline: none;
-      background: #f1f5f9;
-    }
-    .inquiry-status-choice.is-selected[data-status=""] { background: #f1f5f9; }
-    .inquiry-status-choice.is-selected[data-status="contacted"] { background: #eff6ff; }
-    .inquiry-status-choice.is-selected[data-status="quoted"] { background: #ecfdf5; }
-    .inquiry-status-badge {
-      border-radius: 9999px;
-      padding: 0.25rem 0.625rem;
-      font-size: 0.75rem;
-      font-weight: 600;
-    }
-    .inquiry-status-badge[data-status=""] { background: #f1f5f9; color: #475569; }
-    .inquiry-status-badge[data-status="contacted"] { background: #dbeafe; color: #1d4ed8; }
-    .inquiry-status-badge[data-status="quoted"] { background: #d1fae5; color: #047857; }
     @media (max-width: 639px) {
       input,
       textarea,

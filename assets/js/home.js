@@ -6,6 +6,7 @@
       let homeRealtimeChannel = null;
       let homeRefreshTimer = null;
       let productLoadRequest = 0;
+      let scrollRevealObserver = null;
 
       function escapeHtml(value) {
         return String(value || "").replace(/[&<>"']/g, (character) => ({
@@ -91,7 +92,7 @@
       }
 
       function renderCategoryFilters() {
-        const categories = siteSettings.categories;
+        const categories = siteSettings.categories.filter((category) => !siteSettings.hidden_categories.includes(category));
         if (activeCategory !== "Tất cả" && !categories.includes(activeCategory)) {
           activeCategory = "Tất cả";
         }
@@ -100,7 +101,7 @@
             const selected = category === activeCategory;
             const button = document.createElement("button");
             button.type = "button";
-            button.className = `filter-btn px-4 py-2 rounded-full text-sm font-medium ${selected ? "bg-[#1E293B] text-white" : "bg-white border border-slate-300 text-slate-700 hover:border-[#B8902E]"} transition`;
+            button.className = `filter-btn px-4 py-2 rounded-full text-sm font-medium ${selected ? "bg-[#C4510C] text-white shadow-sm" : "bg-white border border-orange-200 text-slate-700 hover:border-[#C4510C] hover:text-[#C4510C]"} transition`;
             button.dataset.cat = category;
             button.textContent = category;
             button.addEventListener("click", () => filterProducts(category));
@@ -136,7 +137,10 @@
       }
 
       function getDisplayedProducts() {
-        const products = allProducts.filter((product) => !siteSettings.hidden.includes(String(product.id)));
+        const products = allProducts.filter((product) =>
+          !siteSettings.hidden.includes(String(product.id)) &&
+          !siteSettings.hidden_categories.includes(product.category)
+        );
         if (siteSettings.display_mode === "featured") {
           products.sort((a, b) =>
             Number(siteSettings.featured.includes(String(b.id))) - Number(siteSettings.featured.includes(String(a.id)))
@@ -157,8 +161,45 @@
           : products.filter((product) => product.category === activeCategory));
       }
 
+      function observeScrollReveals(root) {
+        const elements = root.querySelectorAll("[data-scroll-reveal]");
+        const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (reduceMotion || !("IntersectionObserver" in window)) {
+          elements.forEach((element) => element.classList.add("scroll-reveal", "is-visible"));
+          return;
+        }
+
+        if (!scrollRevealObserver) {
+          scrollRevealObserver = new IntersectionObserver((entries, observer) => {
+            entries.forEach((entry) => {
+              if (!entry.isIntersecting) return;
+              entry.target.classList.add("is-visible");
+              observer.unobserve(entry.target);
+            });
+          }, { threshold: 0.12, rootMargin: "0px 0px -36px 0px" });
+        }
+
+        elements.forEach((element) => {
+          if (element.dataset.revealObserved) return;
+          element.dataset.revealObserved = "true";
+          element.classList.add("scroll-reveal");
+          scrollRevealObserver.observe(element);
+        });
+      }
+
+      function setupHeaderScrollEffect() {
+        const header = document.getElementById("site-header");
+        const updateHeader = () => header.classList.toggle("is-scrolled", window.scrollY > 8);
+        updateHeader();
+        window.addEventListener("scroll", updateHeader, { passive: true });
+        observeScrollReveals(document);
+      }
+
       function renderProducts(items) {
         const grid = document.getElementById("product-grid");
+        if (scrollRevealObserver) {
+          grid.querySelectorAll("[data-scroll-reveal]").forEach((element) => scrollRevealObserver.unobserve(element));
+        }
         if (!items.length) {
           grid.innerHTML = `<div class="col-span-full text-center py-12 text-slate-500">Chưa có mẫu rèm nào trong danh mục này.</div>`;
           return;
@@ -170,27 +211,33 @@
             const productId = String(item.id);
             const imageIndex = Math.min(galleryIndexes[productId] || 0, Math.max(images.length - 1, 0));
             return `
-        <div class="bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm hover:shadow-lg transition flex flex-col">
+        <div data-scroll-reveal class="product-card bg-white rounded-2xl overflow-hidden border border-orange-100 shadow-sm hover:border-orange-200 hover:shadow-xl transition duration-300 flex flex-col">
           <div data-gallery-id="${escapeHtml(productId)}" class="bg-slate-100 overflow-hidden relative" style="aspect-ratio:${images[imageIndex]?.ratio || "4/3"}">
             ${renderProductGallery(item, imageIndex)}
-            <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 text-[#1E293B] text-xs font-semibold shadow-sm">
+            <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/95 text-[#8F3A08] text-xs font-semibold shadow-sm">
               ${escapeHtml(item.category)}
             </span>
           </div>
           <div class="p-5 flex flex-col flex-1">
-            <h3 class="text-lg font-bold text-[#1E293B] mb-1">${escapeHtml(item.name)}</h3>
+            <h3 class="text-lg font-bold text-[#3B2A20] mb-1">${escapeHtml(item.name)}</h3>
             <p class="text-sm text-slate-600 mb-4 flex-1">${escapeHtml(item.description || "Liên hệ Rèm Cửa Việt Mỹ để xem mẫu vải thực tế và nhận tư vấn chi tiết.")}</p>
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-3 border-t border-slate-100">
-              <span class="text-[#B8902E] font-semibold text-sm">${escapeHtml(item.price || "Liên hệ báo giá")}</span>
-              <button onclick="openQuoteModal(${escapeHtml(JSON.stringify(item.name))})" class="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-lg bg-[#1E293B] text-white text-sm sm:text-xs font-semibold hover:bg-[#334155] transition">
-                Nhận báo giá
-              </button>
+            <div class="pt-3 border-t border-slate-100">
+              <p class="text-[#C4510C] font-semibold text-sm mb-3">${escapeHtml(item.price || "Liên hệ tư vấn")}</p>
+              <div class="grid grid-cols-2 gap-2">
+                <a href="https://zalo.me/0399744700" target="_blank" rel="noopener noreferrer" class="product-contact-link min-h-11 px-2 sm:px-3 py-2 rounded-xl bg-[#C4510C] text-white text-center text-xs sm:text-sm font-semibold hover:bg-[#A64000] transition inline-flex items-center justify-center">
+                  Liên hệ Zalo
+                </a>
+                <a href="https://www.facebook.com/mancuavietmy" target="_blank" rel="noopener noreferrer" class="product-contact-link min-h-11 px-2 sm:px-3 py-2 rounded-xl border border-[#C4510C] bg-white text-[#A64000] text-center text-xs sm:text-sm font-semibold hover:bg-orange-50 transition inline-flex items-center justify-center">
+                  Facebook
+                </a>
+              </div>
             </div>
           </div>
         </div>
       `;
           })
           .join("");
+        observeScrollReveals(grid);
       }
 
       function renderProductGallery(item, imageIndex) {
@@ -217,7 +264,7 @@
         if (!gallery) return;
         gallery.style.aspectRatio = images[galleryIndexes[key]].ratio;
         gallery.innerHTML = renderProductGallery(item, galleryIndexes[key]) +
-          `<span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 text-[#1E293B] text-xs font-semibold shadow-sm">${escapeHtml(item.category)}</span>`;
+          `<span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/95 text-[#8F3A08] text-xs font-semibold shadow-sm">${escapeHtml(item.category)}</span>`;
       }
 
       function filterProducts(cat) {
@@ -225,59 +272,14 @@
         document.querySelectorAll(".filter-btn").forEach((btn) => {
           if (btn.dataset.cat === cat) {
             btn.className =
-              "filter-btn px-4 py-2 rounded-full text-sm font-medium bg-[#1E293B] text-white transition";
+              "filter-btn px-4 py-2 rounded-full text-sm font-medium bg-[#C4510C] text-white shadow-sm transition";
           } else {
             btn.className =
-              "filter-btn px-4 py-2 rounded-full text-sm font-medium bg-white border border-slate-300 text-slate-700 hover:border-[#B8902E] transition";
+              "filter-btn px-4 py-2 rounded-full text-sm font-medium bg-white border border-orange-200 text-slate-700 hover:border-[#C4510C] hover:text-[#C4510C] transition";
           }
         });
         renderCurrentProducts();
       }
-
-      function openQuoteModal(productName) {
-        document.getElementById("q-product").value = productName;
-        document.getElementById("quote-status").classList.add("hidden");
-        const modal = document.getElementById("quote-modal");
-        modal.classList.remove("hidden");
-        modal.classList.add("flex");
-      }
-
-      function closeQuoteModal() {
-        const modal = document.getElementById("quote-modal");
-        modal.classList.add("hidden");
-        modal.classList.remove("flex");
-      }
-
-      document
-        .getElementById("quote-form")
-        .addEventListener("submit", async (e) => {
-          e.preventDefault();
-          const statusEl = document.getElementById("quote-status");
-          statusEl.className = "text-center text-sm mt-3 text-slate-600";
-          statusEl.textContent = "Đang gửi yêu cầu...";
-          statusEl.classList.remove("hidden");
-
-          const { error } = await window.db.from("inquiries").insert([
-            {
-              product_name: document.getElementById("q-product").value,
-              customer_name: document.getElementById("q-name").value.trim(),
-              phone: document.getElementById("q-phone").value.trim(),
-              message: document.getElementById("q-message").value.trim(),
-            },
-          ]);
-
-          if (error) {
-            statusEl.className = "text-center text-sm mt-3 text-red-600";
-            statusEl.textContent =
-              "Gửi chưa thành công, bạn vui lòng gọi Zalo 0399 744 700 giúp shop nhé.";
-          } else {
-            statusEl.className =
-              "text-center text-sm mt-3 text-emerald-600 font-medium";
-            statusEl.textContent =
-              "Đã gửi yêu cầu thành công! Rèm Cửa Việt Mỹ sẽ liên hệ sớm nhất.";
-            document.getElementById("quote-form").reset();
-          }
-        });
 
       function scheduleHomeProductRefresh() {
         if (homeRefreshTimer) clearTimeout(homeRefreshTimer);
@@ -301,5 +303,6 @@
           });
       }
 
+      setupHeaderScrollEffect();
       startHomeRealtime();
       loadProducts();

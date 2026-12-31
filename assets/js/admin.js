@@ -1,4 +1,3 @@
-    const DEFAULT_CATEGORIES = window.SiteSettings.defaultCategories;
     let siteSettings = window.SiteSettings.readLegacySettings();
     let categories = siteSettings.categories;
     let cropImages = [];
@@ -16,12 +15,6 @@
     let adminRealtimeChannel = null;
     let adminRefreshTimer = null;
     let adminDataRequest = 0;
-
-    const INQUIRY_STATUSES = [
-      { value: '', label: 'Trống' },
-      { value: 'contacted', label: 'Đã liên hệ' },
-      { value: 'quoted', label: 'Đã báo giá' }
-    ];
 
     function showAdminLoginMessage(message, isError = true) {
       const element = document.getElementById('admin-login-message');
@@ -410,11 +403,16 @@
         </button>
       `).join('');
       updateCategorySelection();
-      document.getElementById('category-manager').innerHTML = categories.map(c =>
-        `<span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200 text-sm">${escapeHtml(c)}
-          ${DEFAULT_CATEGORIES.includes(c) ? '' : `<button type="button" data-category="${escapeHtml(c)}" onclick="removeCategory(this.dataset.category)" class="text-slate-400 hover:text-red-600">&times;</button>`}
-        </span>`
-      ).join('');
+      document.getElementById('category-manager').innerHTML = categories.map(c => {
+        const hidden = siteSettings.hidden_categories.includes(c);
+        return `
+          <div class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border ${hidden ? 'border-slate-300 bg-slate-50 text-slate-500' : 'border-orange-200 bg-orange-50 text-slate-800'} text-sm">
+            <span class="max-w-40 break-words">${escapeHtml(c)}</span>
+            <span class="text-xs ${hidden ? 'text-slate-500' : 'text-orange-700'}">${hidden ? 'Đang ẩn' : 'Đang hiện'}</span>
+            <button type="button" data-category="${escapeHtml(c)}" onclick="toggleCategoryVisibility(this.dataset.category)" class="min-h-9 px-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold hover:border-orange-400">${hidden ? 'Hiện' : 'Ẩn'}</button>
+            <button type="button" data-category="${escapeHtml(c)}" onclick="removeCategory(this.dataset.category)" aria-label="Xóa danh mục ${escapeHtml(c)}" class="min-h-9 px-2 rounded-lg border border-red-200 bg-white text-xs font-semibold text-red-600 hover:bg-red-50">Xóa</button>
+          </div>`;
+      }).join('');
     }
 
     function updateCategorySelection() {
@@ -440,7 +438,6 @@
     }
 
     function openCategoryMenu() {
-      closeOpenInquiryStatusMenus();
       const control = document.getElementById('p-cat-control');
       const toggle = document.getElementById('p-cat-toggle');
       const menu = document.getElementById('p-cat-options');
@@ -529,14 +526,39 @@
     }
 
     async function removeCategory(name) {
+      if (categories.length <= 1) {
+        showCategoryMessage('Cần giữ lại ít nhất một danh mục.', true);
+        return;
+      }
+      const productsInCategory = productsCache.filter(product => product.category === name);
+      if (productsInCategory.length) {
+        showCategoryMessage(`Không thể xóa vì còn ${productsInCategory.length} mẫu trong danh mục này. Hãy chuyển các mẫu sang danh mục khác hoặc ẩn danh mục.`, true);
+        return;
+      }
       if (!confirm(`Xóa danh mục "${name}"?`)) return;
-      const error = await saveSiteSettings({ ...siteSettings, categories: categories.filter(c => c !== name) });
+      const error = await saveSiteSettings({
+        ...siteSettings,
+        categories: categories.filter(c => c !== name),
+        hidden_categories: siteSettings.hidden_categories.filter(category => category !== name)
+      });
       if (error) {
         showCategoryMessage(`Không thể xóa danh mục: ${error.message}`, true);
         return;
       }
       renderCategories();
       showCategoryMessage('Danh mục đã được đồng bộ.');
+    }
+
+    async function toggleCategoryVisibility(name) {
+      const hiddenCategories = siteSettings.hidden_categories.includes(name)
+        ? siteSettings.hidden_categories.filter(category => category !== name)
+        : [...siteSettings.hidden_categories, name];
+      const error = await saveSiteSettings({ ...siteSettings, hidden_categories: hiddenCategories });
+      if (error) {
+        showCategoryMessage(`Không thể cập nhật danh mục: ${error.message}`, true);
+        return;
+      }
+      showCategoryMessage(`Danh mục "${name}" hiện đang ${hiddenCategories.includes(name) ? 'ẩn' : 'hiện'} trên trang khách.`);
     }
 
     document.getElementById('brand-tagline-input').addEventListener('input', () => {
@@ -684,7 +706,7 @@
       document.querySelectorAll('.crop-ratio').forEach(button => {
         button.className = 'crop-ratio min-h-11 px-3 py-2 rounded-lg border text-sm';
       });
-      if (ratioButton) ratioButton.className = 'crop-ratio min-h-11 px-3 py-2 rounded-lg border text-sm bg-[#1E293B] text-white';
+      if (ratioButton) ratioButton.className = 'crop-ratio min-h-11 px-3 py-2 rounded-lg border text-sm bg-[#C4510C] border-[#C4510C] text-white';
       const action = current.targetKey ? 'Thay ảnh' : 'Ảnh mới';
       document.getElementById('crop-count').textContent = `${action} ${activeCropIndex + 1}/${cropImages.length}: ${current.file.name}`;
       drawCropPreview();
@@ -823,24 +845,8 @@
       });
     }
 
-    function formatInquiryDate(value) {
-      if (!value) return 'Không có thời gian';
-      const date = new Date(value);
-      if (Number.isNaN(date.getTime())) return 'Không rõ thời gian';
-      return new Intl.DateTimeFormat('vi-VN', {
-        dateStyle: 'short',
-        timeStyle: 'short'
-      }).format(date);
-    }
-
     async function loadAdminData() {
       const requestId = ++adminDataRequest;
-      const noteDrafts = new Map(Array.from(document.querySelectorAll('[data-inquiry-card]')).flatMap(card => {
-        const note = card.querySelector('[data-inquiry-admin-note]');
-        return note && note.value !== note.dataset.savedNote
-          ? [[card.dataset.inquiryId, note.value]]
-          : [];
-      }));
       const { data: products, error } = await window.db.from('products').select('*').order('created_at', { ascending: false });
       const list = document.getElementById('admin-list');
       if (requestId !== adminDataRequest) return;
@@ -873,60 +879,6 @@
         `).join('');
       }
 
-      const { data: inquiries, error: inquiryError } = await window.db.from('inquiries').select('*').order('created_at', { ascending: false });
-      if (requestId !== adminDataRequest) return;
-      const inqEl = document.getElementById('inquiries-list');
-      if (inquiryError) {
-        inqEl.innerHTML = `<p class="text-red-600">Không thể tải yêu cầu báo giá: ${escapeHtml(inquiryError.message)}</p>`;
-      } else if (!inquiries || !inquiries.length) {
-        inqEl.innerHTML = '<p class="text-slate-500">Chưa có yêu cầu báo giá nào.</p>';
-      } else {
-        inqEl.innerHTML = `<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">${inquiries.map(inquiry => {
-          const currentStatus = INQUIRY_STATUSES.some(status => status.value === inquiry.status) ? inquiry.status : '';
-          return `
-            <article data-inquiry-card data-inquiry-id="${escapeHtml(inquiry.id)}" class="border border-slate-200 rounded-xl p-4 min-w-0">
-              <div class="flex flex-wrap justify-between gap-2">
-                <h3 class="font-bold text-slate-800">${escapeHtml(inquiry.customer_name)}</h3>
-                <time class="text-xs text-slate-500">${escapeHtml(formatInquiryDate(inquiry.created_at))}</time>
-              </div>
-              <a href="tel:${escapeHtml(inquiry.phone)}" class="inline-block text-blue-700 mt-1">${escapeHtml(inquiry.phone)}</a>
-              <p class="text-sm mt-2"><span class="font-medium">Mẫu quan tâm:</span> ${escapeHtml(inquiry.product_name || '-')}</p>
-              <p class="text-sm text-slate-600 mt-2 whitespace-pre-wrap"><span class="font-medium">Lời nhắn của khách:</span> ${escapeHtml(inquiry.message || 'Không có')}</p>
-              <div class="flex items-center justify-between gap-2 mt-4 mb-2">
-                <label class="text-xs font-semibold text-slate-600">Trạng thái xử lý</label>
-                <span data-status-badge data-status="${escapeHtml(currentStatus)}" class="inquiry-status-badge">${INQUIRY_STATUSES.find(status => status.value === currentStatus).label}</span>
-              </div>
-              <div data-inquiry-status-control data-status="${escapeHtml(currentStatus)}" class="inquiry-status-control">
-                <button type="button" data-status-toggle data-status="${escapeHtml(currentStatus)}" aria-haspopup="menu" aria-expanded="false" class="inquiry-status-trigger">
-                  <span data-status-label>${INQUIRY_STATUSES.find(status => status.value === currentStatus).label}</span>
-                  <svg aria-hidden="true" class="inquiry-status-chevron w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
-                    <path fill-rule="evenodd" d="M5.22 7.47a.75.75 0 0 1 1.06 0L10 11.19l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 8.53a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
-                  </svg>
-                </button>
-                <div data-status-menu role="menu" aria-label="Chọn trạng thái xử lý" class="inquiry-status-menu hidden">
-                ${INQUIRY_STATUSES.map(status => `
-                  <button type="button" role="menuitemradio" aria-checked="${currentStatus === status.value}" data-status-choice="${status.value}" data-status="${status.value}" class="inquiry-status-choice ${currentStatus === status.value ? 'is-selected' : ''}">
-                    <span>${status.label}</span>
-                    <span aria-hidden="true">${currentStatus === status.value ? '✓' : ''}</span>
-                  </button>
-                `).join('')}
-                </div>
-              </div>
-              <label class="block text-xs font-semibold text-slate-600 mt-3 mb-1">Ghi chú nội bộ</label>
-              <textarea data-inquiry-admin-note data-saved-note="${escapeHtml(inquiry.admin_note || '')}" rows="2" class="w-full px-3 py-2 rounded-lg border border-slate-300" placeholder="Ghi chú trao đổi với khách...">${escapeHtml(inquiry.admin_note || '')}</textarea>
-              <div class="flex items-center gap-3 mt-3">
-                <button type="button" data-save-inquiry class="min-h-10 px-4 py-2 rounded-lg bg-[#1E293B] text-white text-sm font-semibold">Lưu cập nhật</button>
-                <span data-save-message class="text-sm" role="status" aria-live="polite"></span>
-              </div>
-            </article>`;
-        }).join('')}</div>`;
-      }
-      noteDrafts.forEach((value, inquiryId) => {
-        const card = Array.from(inqEl.querySelectorAll('[data-inquiry-card]'))
-          .find(item => item.dataset.inquiryId === inquiryId);
-        const note = card && card.querySelector('[data-inquiry-admin-note]');
-        if (note) note.value = value;
-      });
     }
 
     function scheduleAdminRefresh() {
@@ -942,7 +894,6 @@
       adminRealtimeChannel = window.db
         .channel(`admin-live-${userId}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, scheduleAdminRefresh)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'inquiries' }, scheduleAdminRefresh)
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'site_settings' }, payload => {
           if (payload.new && payload.new.settings) applySharedSettings(payload.new.settings);
           scheduleAdminRefresh();
@@ -1001,137 +952,8 @@
       }
     }
 
-    function closeInquiryStatusMenu(control, restoreFocus = false) {
-      control.classList.remove('is-open');
-      control.querySelector('[data-status-toggle]').setAttribute('aria-expanded', 'false');
-      const menu = control.querySelector('[data-status-menu]');
-      menu.classList.add('hidden');
-      menu.classList.remove('opens-above');
-      menu.style.maxHeight = '';
-      if (restoreFocus) control.querySelector('[data-status-toggle]').focus();
-    }
-
-    function closeOpenInquiryStatusMenus(except = null) {
-      document.querySelectorAll('[data-inquiry-status-control].is-open').forEach(control => {
-        if (control !== except) closeInquiryStatusMenu(control);
-      });
-    }
-
-    async function saveInquiryStatus(control, statusValue) {
-      const status = INQUIRY_STATUSES.find(item => item.value === statusValue);
-      if (!status) return;
-      if (control.dataset.status === status.value) {
-        closeInquiryStatusMenu(control);
-        return;
-      }
-
-      const card = control.closest('[data-inquiry-card]');
-      const toggle = control.querySelector('[data-status-toggle]');
-      const choices = control.querySelectorAll('[data-status-choice]');
-      const message = card.querySelector('[data-save-message]');
-      toggle.disabled = true;
-      choices.forEach(choice => { choice.disabled = true; });
-      message.className = 'text-sm text-slate-500';
-      message.textContent = 'Đang lưu trạng thái...';
-      const { error } = await window.db.from('inquiries').update({
-        status: status.value
-      }).eq('id', card.dataset.inquiryId);
-      toggle.disabled = false;
-      choices.forEach(choice => { choice.disabled = false; });
-
-      if (error) {
-        message.className = 'text-sm text-red-600';
-        message.textContent = `Không thể lưu trạng thái: ${error.message}`;
-        return;
-      }
-
-      control.dataset.status = status.value;
-      toggle.dataset.status = status.value;
-      control.querySelector('[data-status-label]').textContent = status.label;
-      const badge = card.querySelector('[data-status-badge]');
-      badge.dataset.status = status.value;
-      badge.textContent = status.label;
-      choices.forEach(choice => {
-        const selected = choice.dataset.statusChoice === status.value;
-        choice.dataset.status = choice.dataset.statusChoice;
-        choice.classList.toggle('is-selected', selected);
-        choice.setAttribute('aria-checked', String(selected));
-        choice.lastElementChild.textContent = selected ? '✓' : '';
-      });
-      message.className = 'text-sm text-emerald-600';
-      message.textContent = 'Đã lưu trạng thái.';
-      closeInquiryStatusMenu(control);
-    }
-
-    const inquiriesList = document.getElementById('inquiries-list');
-    inquiriesList.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape') return;
-      const control = event.target.closest('[data-inquiry-status-control]');
-      if (!control || !control.classList.contains('is-open')) return;
-      event.preventDefault();
-      closeInquiryStatusMenu(control, true);
-    });
-
     document.addEventListener('click', (event) => {
       if (!categoryControl.contains(event.target)) closeCategoryMenu();
-      if (!event.target.closest('[data-inquiry-status-control]')) closeOpenInquiryStatusMenus();
-    });
-
-    inquiriesList.addEventListener('click', async (event) => {
-      const toggle = event.target.closest('[data-status-toggle]');
-      if (toggle) {
-        const control = toggle.closest('[data-inquiry-status-control]');
-        const menu = control.querySelector('[data-status-menu]');
-        if (!menu.classList.contains('hidden')) {
-          closeInquiryStatusMenu(control);
-          return;
-        }
-        closeOpenInquiryStatusMenus(control);
-        menu.classList.remove('hidden');
-        control.classList.add('is-open');
-        toggle.setAttribute('aria-expanded', 'true');
-        const toggleBounds = toggle.getBoundingClientRect();
-        const menuHeight = menu.getBoundingClientRect().height;
-        const spaceBelow = window.innerHeight - toggleBounds.bottom - 8;
-        const spaceAbove = toggleBounds.top - 8;
-        const openAbove = spaceBelow < menuHeight && spaceAbove > spaceBelow;
-        const availableSpace = openAbove ? spaceAbove : spaceBelow;
-        menu.style.maxHeight = `${Math.max(1, Math.min(192, availableSpace - 2))}px`;
-        menu.classList.toggle('opens-above', openAbove);
-        return;
-      }
-
-      const choice = event.target.closest('[data-status-choice]');
-      if (choice) {
-        await saveInquiryStatus(choice.closest('[data-inquiry-status-control]'), choice.dataset.statusChoice);
-        return;
-      }
-
-      if (!event.target.closest('[data-inquiry-status-control]')) {
-        closeOpenInquiryStatusMenus();
-      }
-
-      const button = event.target.closest('[data-save-inquiry]');
-      if (!button) return;
-      const card = button.closest('[data-inquiry-card]');
-      const noteInput = card.querySelector('[data-inquiry-admin-note]');
-      const adminNote = noteInput.value.trim();
-      const message = card.querySelector('[data-save-message]');
-      button.disabled = true;
-      message.className = 'text-sm text-slate-500';
-      message.textContent = 'Đang lưu...';
-      const { error } = await window.db.from('inquiries').update({
-        admin_note: adminNote
-      }).eq('id', card.dataset.inquiryId);
-      button.disabled = false;
-      if (error) {
-        message.className = 'text-sm text-red-600';
-        message.textContent = `Không thể lưu: ${error.message}`;
-      } else {
-        noteInput.dataset.savedNote = adminNote;
-        message.className = 'text-sm text-emerald-600';
-        message.textContent = 'Đã lưu.';
-      }
     });
 
     document.getElementById('admin-login-form').addEventListener('submit', async (event) => {
