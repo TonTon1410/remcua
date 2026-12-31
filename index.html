@@ -387,7 +387,35 @@
       const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
       let allProducts = [];
+      const galleryIndexes = {};
       const DEFAULT_CATEGORIES = ["Rèm hội trường", "Rèm vải", "Rèm cầu vồng", "Rèm cuốn"];
+
+      function escapeHtml(value) {
+        return String(value || "").replace(/[&<>"']/g, (character) => ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#039;",
+        })[character]);
+      }
+
+      function getProductImages(imageValue) {
+        try {
+          const parsed = JSON.parse(imageValue);
+          if (Array.isArray(parsed)) {
+            const images = parsed
+              .map((image) => typeof image === "string" ? { url: image, ratio: "4/3" } : image)
+              .filter((image) => image && typeof image.url === "string")
+              .map((image) => ({
+                url: image.url,
+                ratio: /^\d+\/\d+$/.test(image.ratio || "") ? image.ratio : "4/3",
+              }));
+            if (images.length) return images;
+          }
+        } catch {}
+        return imageValue ? [{ url: imageValue, ratio: "4/3" }] : [];
+      }
 
       function applyLocalSettings() {
         const logoUrl = localStorage.getItem("remcua_logo");
@@ -403,17 +431,17 @@
         const saved = JSON.parse(localStorage.getItem("remcua_categories") || "null");
         const categories = saved && saved.length ? saved : DEFAULT_CATEGORIES;
         const filterContainer = document.getElementById("category-filters");
-        filterContainer.innerHTML = ["Tất cả", ...categories]
-          .map((category, index) => `
-            <button
-              onclick="filterProducts(${JSON.stringify(category)})"
-              class="filter-btn px-4 py-2 rounded-full text-sm font-medium ${index === 0 ? "bg-[#1E293B] text-white" : "bg-white border border-slate-300 text-slate-700 hover:border-[#B8902E]"} transition"
-              data-cat="${category.replace(/"/g, "&quot;")}"
-            >
-              ${category}
-            </button>
-          `)
-          .join("");
+        const buttons = ["Tất cả", ...categories]
+          .map((category, index) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = `filter-btn px-4 py-2 rounded-full text-sm font-medium ${index === 0 ? "bg-[#1E293B] text-white" : "bg-white border border-slate-300 text-slate-700 hover:border-[#B8902E]"} transition`;
+            button.dataset.cat = category;
+            button.textContent = category;
+            button.addEventListener("click", () => filterProducts(category));
+            return button;
+          });
+        filterContainer.replaceChildren(...buttons);
       }
 
       async function loadProducts() {
@@ -459,29 +487,59 @@
         }
 
         grid.innerHTML = items
-          .map(
-            (item) => `
+          .map((item) => {
+            const images = getProductImages(item.image_url);
+            const productId = String(item.id);
+            const imageIndex = Math.min(galleryIndexes[productId] || 0, Math.max(images.length - 1, 0));
+            return `
         <div class="bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm hover:shadow-lg transition flex flex-col">
-          <div class="aspect-[4/3] bg-slate-100 overflow-hidden relative">
-            <img src="${item.image_url}" alt="${item.name}" class="w-full h-full object-cover hover:scale-105 transition duration-500" loading="lazy" />
+          <div data-gallery-id="${escapeHtml(productId)}" class="bg-slate-100 overflow-hidden relative" style="aspect-ratio:${images[imageIndex]?.ratio || "4/3"}">
+            ${renderProductGallery(item, imageIndex)}
             <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 text-[#1E293B] text-xs font-semibold shadow-sm">
-              ${item.category}
+              ${escapeHtml(item.category)}
             </span>
           </div>
           <div class="p-5 flex flex-col flex-1">
-            <h3 class="text-lg font-bold text-[#1E293B] mb-1">${item.name}</h3>
-            <p class="text-sm text-slate-600 mb-4 flex-1">${item.description || "Liên hệ Rèm Cửa Việt Mỹ để xem mẫu vải thực tế và nhận tư vấn chi tiết."}</p>
+            <h3 class="text-lg font-bold text-[#1E293B] mb-1">${escapeHtml(item.name)}</h3>
+            <p class="text-sm text-slate-600 mb-4 flex-1">${escapeHtml(item.description || "Liên hệ Rèm Cửa Việt Mỹ để xem mẫu vải thực tế và nhận tư vấn chi tiết.")}</p>
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-3 border-t border-slate-100">
-              <span class="text-[#B8902E] font-semibold text-sm">${item.price || "Liên hệ báo giá"}</span>
-              <button onclick="openQuoteModal('${item.name.replace(/'/g, "\\'")}')" class="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-lg bg-[#1E293B] text-white text-sm sm:text-xs font-semibold hover:bg-[#334155] transition">
+              <span class="text-[#B8902E] font-semibold text-sm">${escapeHtml(item.price || "Liên hệ báo giá")}</span>
+              <button onclick="openQuoteModal(${escapeHtml(JSON.stringify(item.name))})" class="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-lg bg-[#1E293B] text-white text-sm sm:text-xs font-semibold hover:bg-[#334155] transition">
                 Nhận báo giá
               </button>
             </div>
           </div>
         </div>
-      `,
-          )
+      `;
+          })
           .join("");
+      }
+
+      function renderProductGallery(item, imageIndex) {
+        const images = getProductImages(item.image_url);
+        const image = images[imageIndex];
+        if (!image) return '<div class="w-full h-full flex items-center justify-center text-slate-400">Chưa có hình ảnh</div>';
+        const controls = images.length > 1
+          ? `<button type="button" onclick="changeProductImage('${escapeHtml(String(item.id))}', -1)" aria-label="Ảnh trước" class="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 w-9 h-9 text-slate-800 shadow">‹</button>
+             <span class="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-2.5 py-1 text-xs text-white">${imageIndex + 1} / ${images.length}</span>
+             <button type="button" onclick="changeProductImage('${escapeHtml(String(item.id))}', 1)" aria-label="Ảnh tiếp theo" class="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 w-9 h-9 text-slate-800 shadow">›</button>`
+          : "";
+        return `<img src="${escapeHtml(image.url)}" alt="${escapeHtml(item.name)}" class="w-full h-full object-cover hover:scale-105 transition duration-500" loading="lazy" />${controls}`;
+      }
+
+      function changeProductImage(productId, direction) {
+        const item = allProducts.find((product) => String(product.id) === String(productId));
+        if (!item) return;
+        const images = getProductImages(item.image_url);
+        if (images.length < 2) return;
+        const key = String(item.id);
+        galleryIndexes[key] = ((galleryIndexes[key] || 0) + direction + images.length) % images.length;
+        const gallery = Array.from(document.querySelectorAll("[data-gallery-id]"))
+          .find((element) => element.dataset.galleryId === key);
+        if (!gallery) return;
+        gallery.style.aspectRatio = images[galleryIndexes[key]].ratio;
+        gallery.innerHTML = renderProductGallery(item, galleryIndexes[key]) +
+          `<span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 text-[#1E293B] text-xs font-semibold shadow-sm">${escapeHtml(item.category)}</span>`;
       }
 
       function filterProducts(cat) {
