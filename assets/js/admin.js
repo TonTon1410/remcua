@@ -6,6 +6,11 @@
     let cropDrag = null;
     let savedImages = [];
     let logoToUpload = null;
+    let heroToUpload = null;
+    let heroBackgroundToClear = false;
+    let heroPreviewBackgroundUrl = null;
+    let taglineDirty = false;
+    let heroSettingsDirty = false;
     let productsCache = [];
     let activeAdminUserId = null;
     let adminRealtimeChannel = null;
@@ -192,15 +197,142 @@
         logoPreview.classList.add('hidden');
         logoFallback.classList.remove('hidden');
       }
+      if (!taglineDirty) {
+        document.getElementById('brand-tagline-input').value = siteSettings.brand_tagline;
+      }
+      if (!heroSettingsDirty) populateHeroSettingsForm();
       const radio = document.querySelector(`input[name="display-mode"][value="${siteSettings.display_mode}"]`);
       if (radio) radio.checked = true;
       renderCategories();
+    }
+
+    function populateHeroSettingsForm() {
+      document.getElementById('hero-background-file').value = '';
+      document.getElementById('hero-background-opacity').value = siteSettings.hero_background_opacity;
+      document.getElementById('hero-badge-input').value = siteSettings.hero_badge;
+      document.getElementById('hero-title-main-input').value = siteSettings.hero_title_main;
+      document.getElementById('hero-title-highlight-input').value = siteSettings.hero_title_highlight;
+      document.getElementById('hero-description-input').value = siteSettings.hero_description;
+      document.getElementById('hero-primary-text-input').value = siteSettings.hero_primary_text;
+      document.getElementById('hero-primary-link-input').value = siteSettings.hero_primary_link;
+      document.getElementById('hero-secondary-text-input').value = siteSettings.hero_secondary_text;
+      document.getElementById('hero-secondary-link-input').value = siteSettings.hero_secondary_link;
+      heroBackgroundToClear = siteSettings.hero_background_url === null;
+      heroPreviewBackgroundUrl = siteSettings.hero_background_url;
+      updateHeroPreview();
+    }
+
+    function updateHeroPreview() {
+      const settings = {
+        badge: document.getElementById('hero-badge-input').value,
+        titleMain: document.getElementById('hero-title-main-input').value,
+        titleHighlight: document.getElementById('hero-title-highlight-input').value,
+        description: document.getElementById('hero-description-input').value,
+        opacity: document.getElementById('hero-background-opacity').value,
+      };
+      const image = document.getElementById('hero-preview-image');
+      if (heroPreviewBackgroundUrl) {
+        image.src = heroPreviewBackgroundUrl;
+        image.classList.remove('hidden');
+      } else {
+        image.removeAttribute('src');
+        image.classList.add('hidden');
+      }
+      image.style.opacity = String(Number(settings.opacity) / 100);
+      document.getElementById('hero-background-opacity-value').textContent = `${settings.opacity}%`;
+      document.getElementById('hero-preview-badge').textContent = settings.badge;
+      document.getElementById('hero-preview-title-main').textContent = settings.titleMain;
+      document.getElementById('hero-preview-title-highlight').textContent = settings.titleHighlight;
+      document.getElementById('hero-preview-description').textContent = settings.description;
     }
 
     function showSettingsMessage(message, isError = false) {
       const element = document.getElementById('display-msg');
       element.className = `text-sm ml-3 ${isError ? 'text-red-600' : 'text-emerald-600'}`;
       element.textContent = message;
+    }
+
+    function showBrandTaglineMessage(message, isError = false) {
+      const element = document.getElementById('brand-tagline-msg');
+      element.className = `text-sm mt-2 ${isError ? 'text-red-600' : 'text-emerald-600'}`;
+      element.textContent = message;
+    }
+
+    function showHeroSettingsMessage(message, isError = false) {
+      const element = document.getElementById('hero-settings-msg');
+      element.className = `text-sm ${isError ? 'text-red-600' : 'text-emerald-600'}`;
+      element.textContent = message;
+    }
+
+    async function saveBrandTagline() {
+      const brandTagline = document.getElementById('brand-tagline-input').value.trim();
+      const error = await saveSiteSettings({ ...siteSettings, brand_tagline: brandTagline });
+      if (error) {
+        showBrandTaglineMessage(`Không thể lưu dòng chữ dưới logo: ${error.message}`, true);
+        return;
+      }
+      taglineDirty = false;
+      document.getElementById('brand-tagline-input').value = siteSettings.brand_tagline;
+      showBrandTaglineMessage('Đã lưu dòng chữ dưới logo.');
+    }
+
+    async function saveHeroSettings(event) {
+      event.preventDefault();
+      const primaryLink = document.getElementById('hero-primary-link-input').value.trim();
+      const secondaryLink = document.getElementById('hero-secondary-link-input').value.trim();
+      const safeLinkPattern = /^(https?:\/\/|tel:|mailto:|#)[^\s]*$/i;
+      if (!safeLinkPattern.test(primaryLink) || !safeLinkPattern.test(secondaryLink)) {
+        showHeroSettingsMessage('Liên kết chỉ được dùng https://, tel:, mailto: hoặc liên kết trong trang bắt đầu bằng #.', true);
+        return;
+      }
+
+      let backgroundUrl = heroBackgroundToClear ? null : siteSettings.hero_background_url;
+      if (heroToUpload) {
+        if (!heroToUpload.type.startsWith('image/')) {
+          showHeroSettingsMessage('Tệp nền phải là hình ảnh.', true);
+          return;
+        }
+        const extension = (heroToUpload.name.split('.').pop() || 'img').replace(/[^a-z0-9]/gi, '').toLowerCase();
+        const fileName = `hero-${Date.now()}.${extension || 'img'}`;
+        const { error: uploadError } = await window.db.storage
+          .from('curtains')
+          .upload(fileName, heroToUpload, { contentType: heroToUpload.type, upsert: true });
+        if (uploadError) {
+          showHeroSettingsMessage(`Không thể tải ảnh nền lên: ${uploadError.message}`, true);
+          return;
+        }
+        backgroundUrl = window.db.storage.from('curtains').getPublicUrl(fileName).data.publicUrl;
+      }
+
+      const nextSettings = {
+        ...siteSettings,
+        hero_background_url: backgroundUrl,
+        hero_background_opacity: Number(document.getElementById('hero-background-opacity').value),
+        hero_badge: document.getElementById('hero-badge-input').value.trim(),
+        hero_title_main: document.getElementById('hero-title-main-input').value.trim(),
+        hero_title_highlight: document.getElementById('hero-title-highlight-input').value.trim(),
+        hero_description: document.getElementById('hero-description-input').value.trim(),
+        hero_primary_text: document.getElementById('hero-primary-text-input').value.trim(),
+        hero_primary_link: primaryLink,
+        hero_secondary_text: document.getElementById('hero-secondary-text-input').value.trim(),
+        hero_secondary_link: secondaryLink,
+      };
+      const error = await saveSiteSettings(nextSettings);
+      if (error) {
+        showHeroSettingsMessage(`Không thể lưu nội dung trang đầu: ${error.message}`, true);
+        return;
+      }
+
+      if (heroPreviewBackgroundUrl && heroPreviewBackgroundUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(heroPreviewBackgroundUrl);
+      }
+      heroSettingsDirty = false;
+      heroToUpload = null;
+      heroBackgroundToClear = false;
+      document.getElementById('hero-background-file').value = '';
+      heroPreviewBackgroundUrl = siteSettings.hero_background_url;
+      populateHeroSettingsForm();
+      showHeroSettingsMessage('Đã lưu nội dung trang đầu và đồng bộ lên website.');
     }
 
     function showCategoryMessage(message, isError = false) {
@@ -406,6 +538,42 @@
       renderCategories();
       showCategoryMessage('Danh mục đã được đồng bộ.');
     }
+
+    document.getElementById('brand-tagline-input').addEventListener('input', () => {
+      taglineDirty = true;
+    });
+    document.getElementById('save-brand-tagline').addEventListener('click', saveBrandTagline);
+
+    document.getElementById('hero-settings-form').addEventListener('submit', saveHeroSettings);
+    document.getElementById('hero-settings-form').querySelectorAll('input:not([type="file"]), textarea').forEach((input) => {
+      input.addEventListener('input', () => {
+        heroSettingsDirty = true;
+        updateHeroPreview();
+      });
+    });
+    document.getElementById('hero-background-file').addEventListener('change', (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      if (heroPreviewBackgroundUrl && heroPreviewBackgroundUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(heroPreviewBackgroundUrl);
+      }
+      heroToUpload = file;
+      heroBackgroundToClear = false;
+      heroPreviewBackgroundUrl = URL.createObjectURL(file);
+      heroSettingsDirty = true;
+      updateHeroPreview();
+    });
+    document.getElementById('clear-hero-background').addEventListener('click', () => {
+      if (heroPreviewBackgroundUrl && heroPreviewBackgroundUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(heroPreviewBackgroundUrl);
+      }
+      heroToUpload = null;
+      heroBackgroundToClear = true;
+      heroPreviewBackgroundUrl = null;
+      document.getElementById('hero-background-file').value = '';
+      heroSettingsDirty = true;
+      updateHeroPreview();
+    });
 
     document.getElementById('logo-file').addEventListener('change', (e) => {
       const file = e.target.files[0];

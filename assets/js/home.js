@@ -38,6 +38,8 @@
         siteSettings = window.SiteSettings.normalize(settings);
         const logoImage = document.getElementById("brand-logo-image");
         const logoFallback = document.getElementById("brand-logo-fallback");
+        const tagline = document.getElementById("brand-tagline");
+        const backgroundImage = document.getElementById("hero-background-image");
         if (siteSettings.logo_url) {
           logoImage.src = siteSettings.logo_url;
           logoImage.classList.remove("hidden");
@@ -47,6 +49,43 @@
           logoImage.classList.add("hidden");
           logoFallback.classList.remove("hidden");
         }
+        tagline.textContent = siteSettings.brand_tagline;
+        tagline.classList.toggle("hidden", !siteSettings.brand_tagline);
+        if (siteSettings.hero_background_url) {
+          backgroundImage.src = siteSettings.hero_background_url;
+          backgroundImage.classList.remove("hidden");
+        } else {
+          backgroundImage.removeAttribute("src");
+          backgroundImage.classList.add("hidden");
+        }
+        backgroundImage.style.opacity = String(siteSettings.hero_background_opacity / 100);
+        document.getElementById("hero-badge").textContent = siteSettings.hero_badge;
+        document.getElementById("hero-badge").classList.toggle("hidden", !siteSettings.hero_badge);
+        document.getElementById("hero-title-main").textContent = siteSettings.hero_title_main;
+        document.getElementById("hero-title-highlight").textContent = siteSettings.hero_title_highlight;
+        document.getElementById("hero-description").textContent = siteSettings.hero_description;
+        const setHeroLink = (element, text, url) => {
+          element.textContent = text;
+          element.href = url;
+          element.classList.toggle("hidden", !text || !url);
+          if (/^https?:\/\//i.test(url)) {
+            element.target = "_blank";
+            element.rel = "noopener noreferrer";
+          } else {
+            element.removeAttribute("target");
+            element.removeAttribute("rel");
+          }
+        };
+        setHeroLink(
+          document.getElementById("hero-primary-link"),
+          siteSettings.hero_primary_text,
+          siteSettings.hero_primary_link
+        );
+        setHeroLink(
+          document.getElementById("hero-secondary-link"),
+          siteSettings.hero_secondary_text,
+          siteSettings.hero_secondary_link
+        );
         renderCategoryFilters();
         renderCurrentProducts();
       }
