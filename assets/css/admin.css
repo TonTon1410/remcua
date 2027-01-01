@@ -1,5 +1,94 @@
 #crop-preview { touch-action: none; cursor: grab; }
     #crop-preview:active { cursor: grabbing; }
+    .display-mode-option {
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      min-height: 7.5rem;
+      padding: 1rem;
+      border: 1px solid #e2e8f0;
+      border-radius: 0.875rem;
+      background: #fff;
+      cursor: pointer;
+      transition: border-color 150ms, background-color 150ms, box-shadow 150ms;
+    }
+    .display-mode-option:hover {
+      border-color: #fdba74;
+    }
+    .display-mode-option:focus-within {
+      outline: 2px solid #c4510c;
+      outline-offset: 2px;
+    }
+    .display-mode-option.is-selected {
+      border-color: #c4510c;
+      background: #fff7ed;
+      box-shadow: 0 0 0 1px #c4510c;
+    }
+    .display-mode-option > input {
+      flex: 0 0 auto;
+      width: 1rem;
+      height: 1rem;
+      margin: 0.25rem 0 0;
+      accent-color: #c4510c;
+    }
+    .display-mode-icon {
+      display: flex;
+      flex: 0 0 auto;
+      align-items: center;
+      justify-content: center;
+      width: 2.75rem;
+      height: 2.75rem;
+      border-radius: 0.75rem;
+      background: #fff7ed;
+      color: #a64000;
+      transition: background-color 150ms, color 150ms;
+    }
+    .display-mode-icon svg {
+      width: 1.5rem;
+      height: 1.5rem;
+    }
+    .display-mode-option.is-selected .display-mode-icon {
+      background: #c4510c;
+      color: #fff;
+    }
+    .display-mode-copy {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      gap: 0.375rem;
+      min-width: 0;
+    }
+    .display-mode-title {
+      color: #3b2a20;
+      font-size: 0.875rem;
+      font-weight: 700;
+      line-height: 1.25rem;
+    }
+    .display-mode-description {
+      color: #64748b;
+      font-size: 0.75rem;
+      line-height: 1.125rem;
+    }
+    .display-mode-check {
+      display: flex;
+      flex: 0 0 auto;
+      align-items: center;
+      justify-content: center;
+      width: 1.25rem;
+      height: 1.25rem;
+      margin-left: auto;
+      border: 1px solid #cbd5e1;
+      border-radius: 9999px;
+      color: transparent;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+    .display-mode-option.is-selected .display-mode-check {
+      border-color: #c4510c;
+      background: #c4510c;
+      color: #fff;
+    }
     .category-select-control {
       position: relative;
       z-index: 1;

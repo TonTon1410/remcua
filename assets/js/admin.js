@@ -2,6 +2,7 @@
     let categories = siteSettings.categories;
     let cropImages = [];
     let activeCropIndex = 0;
+    let previewImageIndex = 0;
     let cropDrag = null;
     let savedImages = [];
     let logoToUpload = null;
@@ -101,6 +102,69 @@
             </div>
           </div>`;
       }).join('');
+      renderProductPreview();
+    }
+
+    function getProductPreviewImages() {
+      const images = savedImages.map(image => ({
+        ...image,
+        crop: cropImages.find(item => item.targetKey === image.key) || null
+      }));
+      cropImages.filter(item => !item.targetKey).forEach(item => {
+        images.push({ ratio: item.ratio, crop: item });
+      });
+      return images;
+    }
+
+    function renderProductPreview() {
+      const preview = document.getElementById('product-preview');
+      if (!preview) return;
+      const images = getProductPreviewImages();
+      previewImageIndex = images.length ? Math.min(previewImageIndex, images.length - 1) : 0;
+      const image = images[previewImageIndex];
+      let imageUrl = image && image.url;
+      if (image && image.crop) {
+        const canvas = document.createElement('canvas');
+        drawImageCrop(canvas, image.crop);
+        imageUrl = canvas.toDataURL('image/jpeg', 0.88);
+      }
+      const name = document.getElementById('p-name').value.trim() || 'Tên mẫu rèm';
+      const category = document.getElementById('p-cat').value || 'Danh mục';
+      const description = document.getElementById('p-desc').value.trim()
+        || 'Liên hệ Rèm Cửa Việt Mỹ để xem mẫu vải thực tế và nhận tư vấn chi tiết.';
+      const price = document.getElementById('p-price').value.trim() || 'Liên hệ báo giá';
+      const galleryControls = images.length > 1
+        ? `<button type="button" data-preview-direction="-1" aria-label="Ảnh trước" class="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 w-9 h-9 text-slate-800 shadow">‹</button>
+           <span class="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-2.5 py-1 text-xs text-white">${previewImageIndex + 1} / ${images.length}</span>
+           <button type="button" data-preview-direction="1" aria-label="Ảnh tiếp theo" class="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 w-9 h-9 text-slate-800 shadow">›</button>`
+        : '';
+      preview.innerHTML = `
+        <div class="product-card bg-white rounded-2xl overflow-hidden border border-orange-100 shadow-sm hover:border-orange-200 hover:shadow-xl transition duration-300 flex flex-col">
+          <div class="bg-slate-100 overflow-hidden relative" style="aspect-ratio:${escapeHtml(image && image.ratio || '4/3')}">
+            ${imageUrl
+              ? `<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(name)}" class="w-full h-full object-cover" />`
+              : '<div class="w-full h-full flex items-center justify-center text-slate-400">Chưa có hình ảnh</div>'}
+            ${galleryControls}
+            <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/95 text-[#8F3A08] text-xs font-semibold shadow-sm">${escapeHtml(category)}</span>
+          </div>
+          <div class="p-5 flex flex-col flex-1">
+            <h3 class="text-lg font-bold text-[#3B2A20] mb-1">${escapeHtml(name)}</h3>
+            <p class="text-sm text-slate-600 mb-4 flex-1">${escapeHtml(description)}</p>
+            <div class="pt-3 border-t border-slate-100">
+              <p class="text-[#C4510C] font-semibold text-sm mb-3">${escapeHtml(price)}</p>
+              <div class="grid grid-cols-2 gap-2">
+                <span class="product-contact-link min-h-11 px-2 sm:px-3 py-2 rounded-xl bg-[#C4510C] text-white text-center text-xs sm:text-sm font-semibold inline-flex items-center justify-center">Liên hệ Zalo</span>
+                <span class="product-contact-link min-h-11 px-2 sm:px-3 py-2 rounded-xl border border-[#C4510C] bg-white text-[#A64000] text-center text-xs sm:text-sm font-semibold inline-flex items-center justify-center">Facebook</span>
+              </div>
+            </div>
+          </div>
+        </div>`;
+      preview.querySelectorAll('[data-preview-direction]').forEach(button => {
+        button.addEventListener('click', () => {
+          previewImageIndex = (previewImageIndex + Number(button.dataset.previewDirection) + images.length) % images.length;
+          renderProductPreview();
+        });
+      });
     }
 
     function moveSavedImage(index, direction) {
@@ -151,6 +215,7 @@
       cropImages = [];
       activeCropIndex = 0;
       savedImages = [];
+      previewImageIndex = 0;
       document.getElementById('crop-panel').hidden = true;
       renderSavedImages();
     }
@@ -186,9 +251,9 @@
         logoPreview.classList.remove('hidden');
         logoFallback.classList.add('hidden');
       } else {
-        logoPreview.removeAttribute('src');
-        logoPreview.classList.add('hidden');
-        logoFallback.classList.remove('hidden');
+        logoPreview.src = 'assets/favicon.png';
+        logoPreview.classList.remove('hidden');
+        logoFallback.classList.add('hidden');
       }
       if (!taglineDirty) {
         document.getElementById('brand-tagline-input').value = siteSettings.brand_tagline;
@@ -196,6 +261,7 @@
       if (!heroSettingsDirty) populateHeroSettingsForm();
       const radio = document.querySelector(`input[name="display-mode"][value="${siteSettings.display_mode}"]`);
       if (radio) radio.checked = true;
+      updateDisplayModeCards();
       renderCategories();
     }
 
@@ -241,7 +307,7 @@
 
     function showSettingsMessage(message, isError = false) {
       const element = document.getElementById('display-msg');
-      element.className = `text-sm ml-3 ${isError ? 'text-red-600' : 'text-emerald-600'}`;
+      element.className = `text-sm ${isError ? 'text-red-600' : 'text-emerald-600'}`;
       element.textContent = message;
     }
 
@@ -423,6 +489,7 @@
         option.setAttribute('aria-selected', String(selected));
         option.lastElementChild.textContent = selected ? '✓' : '';
       });
+      renderProductPreview();
     }
 
     function closeCategoryMenu(restoreFocus = false) {
@@ -649,6 +716,22 @@
       else showSettingsMessage('Cách hiển thị đã được đồng bộ.');
     }
 
+    function updateDisplayModeCards() {
+      const selected = document.querySelector('input[name="display-mode"]:checked');
+      document.querySelectorAll('[data-display-mode-option]').forEach(option => {
+        option.classList.toggle('is-selected', option.querySelector('input').checked);
+      });
+      const current = document.getElementById('display-mode-current');
+      if (current && selected) {
+        current.textContent = `Đang chọn: ${selected.closest('[data-display-mode-option]').querySelector('.display-mode-title').textContent}`;
+      }
+    }
+
+    document.querySelectorAll('input[name="display-mode"]').forEach(input => {
+      input.addEventListener('change', updateDisplayModeCards);
+    });
+    updateDisplayModeCards();
+
     async function addCropFiles(files, targetKey = null) {
       const selectedFiles = Array.from(files || []);
       if (!selectedFiles.length) return;
@@ -682,6 +765,7 @@
         document.getElementById('form-msg').textContent = error.message;
         if (cropImages.length) selectCropImage(activeCropIndex);
         else document.getElementById('crop-panel').hidden = true;
+        renderProductPreview();
       }
     }
 
@@ -709,11 +793,35 @@
       if (ratioButton) ratioButton.className = 'crop-ratio min-h-11 px-3 py-2 rounded-lg border text-sm bg-[#C4510C] border-[#C4510C] text-white';
       const action = current.targetKey ? 'Thay ảnh' : 'Ảnh mới';
       document.getElementById('crop-count').textContent = `${action} ${activeCropIndex + 1}/${cropImages.length}: ${current.file.name}`;
+      const removeButton = document.getElementById('crop-remove');
+      removeButton.textContent = current.targetKey ? 'Hủy thay ảnh này' : 'Xóa ảnh này';
+      removeButton.setAttribute('aria-label', current.targetKey ? 'Hủy thay ảnh này' : 'Xóa ảnh này');
+      const previewImages = getProductPreviewImages();
+      const previewIndex = previewImages.findIndex(image => image.crop === current);
+      if (previewIndex >= 0) previewImageIndex = previewIndex;
       drawCropPreview();
     }
 
     document.getElementById('crop-prev').addEventListener('click', () => selectCropImage(activeCropIndex - 1));
     document.getElementById('crop-next').addEventListener('click', () => selectCropImage(activeCropIndex + 1));
+    document.getElementById('crop-remove').addEventListener('click', () => {
+      const active = cropImages[activeCropIndex];
+      if (!active) return;
+      const removedIndex = activeCropIndex;
+      cropImages.splice(removedIndex, 1);
+      URL.revokeObjectURL(active.objectUrl);
+      renderSavedImages();
+      if (cropImages.length) {
+        activeCropIndex = Math.min(removedIndex, cropImages.length - 1);
+        selectCropImage(activeCropIndex);
+      } else {
+        document.getElementById('crop-panel').hidden = true;
+      }
+    });
+
+    ['p-name', 'p-price', 'p-desc'].forEach(id => {
+      document.getElementById(id).addEventListener('input', renderProductPreview);
+    });
 
     document.querySelectorAll('.crop-ratio').forEach(button => {
       button.addEventListener('click', () => {
@@ -805,25 +913,25 @@
     function drawCropPreview() {
       const current = cropImages[activeCropIndex];
       if (!current) return;
+      drawImageCrop(document.getElementById('crop-preview'), current);
+      renderProductPreview();
+    }
+
+    function drawImageCrop(canvas, current) {
       const [ratioWidth, ratioHeight] = current.ratio.split('/').map(Number);
       const cropRatio = ratioWidth / ratioHeight;
-      const canvas = document.getElementById('crop-preview');
       const maxW = 520;
       const maxH = 360;
-      let w = maxW, h = w / cropRatio;
-      if (h > maxH) { h = maxH; w = h * cropRatio; }
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d');
-      ctx.clearRect(0, 0, w, h);
-      const scale = Math.max(w / current.image.naturalWidth, h / current.image.naturalHeight) * current.zoom;
-      const dw = current.image.naturalWidth * scale;
-      const dh = current.image.naturalHeight * scale;
-      const xAdjust = current.x / 100;
-      const yAdjust = current.y / 100;
-      const dx = ((w - dw) / 2) * (1 + xAdjust);
-      const dy = ((h - dh) / 2) * (1 + yAdjust);
-      ctx.drawImage(current.image, dx, dy, dw, dh);
+      let width = maxW, height = width / cropRatio;
+      if (height > maxH) { height = maxH; width = height * cropRatio; }
+      canvas.width = width;
+      canvas.height = height;
+      const scale = Math.max(width / current.image.naturalWidth, height / current.image.naturalHeight) * current.zoom;
+      const drawWidth = current.image.naturalWidth * scale;
+      const drawHeight = current.image.naturalHeight * scale;
+      const dx = ((width - drawWidth) / 2) * (1 + current.x / 100);
+      const dy = ((height - drawHeight) / 2) * (1 + current.y / 100);
+      canvas.getContext('2d').drawImage(current.image, dx, dy, drawWidth, drawHeight);
     }
 
     function cropImageToBlob(current) {

@@ -46,9 +46,9 @@
           logoImage.classList.remove("hidden");
           logoFallback.classList.add("hidden");
         } else {
-          logoImage.removeAttribute("src");
-          logoImage.classList.add("hidden");
-          logoFallback.classList.remove("hidden");
+          logoImage.src = "assets/favicon.png";
+          logoImage.classList.remove("hidden");
+          logoFallback.classList.add("hidden");
         }
         tagline.textContent = siteSettings.brand_tagline;
         tagline.classList.toggle("hidden", !siteSettings.brand_tagline);
